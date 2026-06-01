@@ -1,0 +1,816 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Olam Codex</title>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/cytoscape/3.28.1/cytoscape.min.js"></script>
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    body {
+      font-family: Georgia, 'Times New Roman', serif;
+      background: #1a1a2e;
+      color: #e8e0d0;
+      height: 100vh;
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+    }
+
+    /* ── Header ─────────────────────────────────────────────── */
+    #header {
+      background: #16213e;
+      border-bottom: 1px solid #0f3460;
+      padding: 10px 18px;
+      display: flex;
+      align-items: center;
+      gap: 18px;
+      flex-shrink: 0;
+      flex-wrap: wrap;
+    }
+
+    #header h1 {
+      font-size: 1.25rem;
+      letter-spacing: 2px;
+      color: #e2b96f;
+      white-space: nowrap;
+    }
+
+    #search-form {
+      display: flex;
+      gap: 6px;
+      flex: 1;
+      max-width: 480px;
+    }
+
+    #search-input {
+      flex: 1;
+      padding: 6px 12px;
+      background: #0f3460;
+      border: 1px solid #1a5276;
+      border-radius: 4px;
+      color: #e8e0d0;
+      font-size: 0.9rem;
+      font-family: inherit;
+      outline: none;
+    }
+    #search-input:focus { border-color: #e2b96f; }
+    #search-input::placeholder { color: #888; }
+
+    #search-btn {
+      padding: 6px 14px;
+      background: #0f3460;
+      border: 1px solid #e2b96f;
+      border-radius: 4px;
+      color: #e2b96f;
+      cursor: pointer;
+      font-family: inherit;
+      font-size: 0.85rem;
+      white-space: nowrap;
+    }
+    #search-btn:hover { background: #e2b96f; color: #1a1a2e; }
+
+    #legend {
+      display: flex;
+      gap: 10px;
+      flex-wrap: wrap;
+      align-items: center;
+    }
+    .legend-item {
+      display: flex;
+      align-items: center;
+      gap: 5px;
+      font-size: 0.72rem;
+      color: #aaa;
+      cursor: pointer;
+      user-select: none;
+    }
+    .legend-item:hover { color: #e8e0d0; }
+    .legend-dot {
+      width: 10px; height: 10px;
+      border-radius: 50%;
+      flex-shrink: 0;
+    }
+
+    #stats {
+      font-size: 0.75rem;
+      color: #888;
+      white-space: nowrap;
+    }
+
+    /* ── Main layout ─────────────────────────────────────────── */
+    #content {
+      flex: 1;
+      display: flex;
+      overflow: hidden;
+      position: relative;
+    }
+
+    #cy {
+      flex: 1;
+      background: #1a1a2e;
+    }
+
+    /* ── Side panel ──────────────────────────────────────────── */
+    #panel {
+      position: fixed;
+      top: 0;
+      right: 0;
+      width: 360px;
+      height: 100vh;
+      background: #16213e;
+      border-left: 2px solid #e2b96f;
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+      z-index: 100;
+    }
+    #panel.hidden { display: none; }
+
+    #panel-header {
+      padding: 10px 14px;
+      background: #0f3460;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      flex-shrink: 0;
+    }
+    #panel-title {
+      font-size: 0.85rem;
+      color: #e2b96f;
+      font-weight: bold;
+      letter-spacing: 0.5px;
+    }
+    #close-btn {
+      background: none;
+      border: none;
+      color: #aaa;
+      cursor: pointer;
+      font-size: 1rem;
+      line-height: 1;
+      padding: 2px 4px;
+    }
+    #close-btn:hover { color: #e8e0d0; }
+
+    #panel-body {
+      flex: 1;
+      overflow-y: auto;
+      padding: 12px;
+    }
+    #panel-body::-webkit-scrollbar { width: 6px; }
+    #panel-body::-webkit-scrollbar-thumb { background: #0f3460; border-radius: 3px; }
+
+    /* ── Entity detail ───────────────────────────────────────── */
+    .entity-name {
+      font-size: 1.1rem;
+      color: #e2b96f;
+      margin-bottom: 4px;
+    }
+    .entity-type-badge {
+      display: inline-block;
+      padding: 2px 8px;
+      border-radius: 10px;
+      font-size: 0.72rem;
+      font-family: sans-serif;
+      margin-bottom: 8px;
+    }
+    .entity-description {
+      font-size: 0.85rem;
+      line-height: 1.5;
+      color: #ccc;
+      margin-bottom: 10px;
+    }
+    .entity-aliases {
+      font-size: 0.78rem;
+      color: #888;
+      margin-bottom: 12px;
+    }
+    .summarize-btn {
+      margin: 10px 0 4px;
+      padding: 5px 14px;
+      background: transparent;
+      border: 1px solid #e2b96f66;
+      border-radius: 4px;
+      color: #e2b96f;
+      font-size: 0.8rem;
+      font-family: inherit;
+      cursor: pointer;
+      display: block;
+      width: 100%;
+      text-align: left;
+    }
+    .summarize-btn:hover { background: #e2b96f18; }
+    .summarize-btn:disabled { opacity: 0.5; cursor: default; }
+    .summary-text {
+      margin: 8px 0 12px;
+      font-size: 0.85rem;
+      line-height: 1.6;
+      color: #d0c8b8;
+      border-left: 2px solid #e2b96f44;
+      padding-left: 10px;
+    }
+
+    .connections-heading {
+      font-size: 0.78rem;
+      color: #e2b96f;
+      letter-spacing: 1px;
+      text-transform: uppercase;
+      margin-bottom: 6px;
+      border-top: 1px solid #0f3460;
+      padding-top: 10px;
+    }
+    .connection-item {
+      display: flex;
+      align-items: baseline;
+      gap: 6px;
+      padding: 4px 0;
+      border-bottom: 1px solid #0f3460;
+      font-size: 0.82rem;
+    }
+    .conn-verb {
+      color: #888;
+      font-style: italic;
+      font-size: 0.75rem;
+      white-space: nowrap;
+    }
+    .conn-name {
+      color: #7ec8e3;
+      cursor: pointer;
+    }
+    .conn-name:hover { color: #e2b96f; text-decoration: underline; }
+    .conn-arrow { color: #555; font-size: 0.7rem; }
+
+    /* ── Search results ──────────────────────────────────────── */
+    .result-item {
+      border: 1px solid #0f3460;
+      border-radius: 5px;
+      padding: 10px;
+      margin-bottom: 10px;
+      background: #1a2744;
+    }
+    .result-meta {
+      display: flex;
+      justify-content: space-between;
+      align-items: baseline;
+      margin-bottom: 5px;
+    }
+    .result-chapter {
+      font-size: 0.88rem;
+      color: #e2b96f;
+      font-weight: bold;
+    }
+    .result-date {
+      font-size: 0.75rem;
+      color: #888;
+    }
+    .result-excerpt {
+      font-size: 0.82rem;
+      line-height: 1.5;
+      color: #bbb;
+    }
+
+    /* ── Filter bar ─────────────────────────────────────────────── */
+    #filter-bar {
+      background: #0f3460;
+      border-bottom: 1px solid #1a4a80;
+      padding: 6px 18px;
+      display: flex;
+      align-items: center;
+      gap: 16px;
+      flex-shrink: 0;
+      flex-wrap: wrap;
+    }
+    .filter-label {
+      font-size: 0.72rem;
+      color: #888;
+      white-space: nowrap;
+    }
+    .filter-group { display: flex; gap: 5px; flex-wrap: wrap; }
+    .filter-btn {
+      padding: 3px 10px;
+      background: transparent;
+      border: 1px solid #2a5080;
+      border-radius: 12px;
+      color: #aaa;
+      font-size: 0.75rem;
+      font-family: inherit;
+      cursor: pointer;
+      white-space: nowrap;
+    }
+    .filter-btn:hover { border-color: #e2b96f; color: #e2b96f; }
+    .filter-btn.active { background: #e2b96f22; border-color: #e2b96f; color: #e2b96f; }
+    .filter-divider { width: 1px; background: #2a5080; align-self: stretch; }
+
+    /* ── Zoom controls ──────────────────────────────────────────── */
+    #zoom-controls {
+      position: absolute;
+      bottom: 20px;
+      left: 16px;
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+      z-index: 5;
+    }
+    .zoom-btn {
+      width: 32px;
+      height: 32px;
+      background: #16213e;
+      border: 1px solid #0f3460;
+      border-radius: 4px;
+      color: #e2b96f;
+      font-size: 1.1rem;
+      line-height: 1;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+    .zoom-btn:hover { background: #0f3460; }
+    .zoom-btn[title="Fit"] { font-size: 0.7rem; letter-spacing: 0; color: #aaa; }
+
+    /* ── Loading overlay ─────────────────────────────────────── */
+    #loading {
+      position: absolute;
+      inset: 0;
+      background: #1a1a2e;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 14px;
+      z-index: 10;
+      font-size: 0.95rem;
+      color: #888;
+    }
+    #loading.hidden { display: none; }
+    .spinner {
+      width: 36px; height: 36px;
+      border: 3px solid #0f3460;
+      border-top-color: #e2b96f;
+      border-radius: 50%;
+      animation: spin 0.8s linear infinite;
+    }
+    @keyframes spin { to { transform: rotate(360deg); } }
+  </style>
+</head>
+<body>
+
+<header id="header">
+  <h1>⚔ Olam Codex</h1>
+  <form id="search-form">
+    <input id="search-input" type="text" placeholder="Search recaps…" autocomplete="off">
+    <button id="search-btn" type="submit">Search</button>
+  </form>
+  <div id="legend"></div>
+  <span id="stats"></span>
+</header>
+
+<div id="filter-bar">
+  <span class="filter-label">Show:</span>
+  <div class="filter-group" id="degree-filters">
+    <button class="filter-btn" data-min="5">Key (5+ connections)</button>
+    <button class="filter-btn" data-min="3">All connected (3+)</button>
+    <button class="filter-btn" data-min="1">Everyone</button>
+  </div>
+  <div class="filter-divider"></div>
+  <span class="filter-label">Types:</span>
+  <div class="filter-group" id="type-filters"></div>
+</div>
+
+<div id="content">
+  <div id="cy"></div>
+
+  <aside id="panel" class="hidden">
+    <div id="panel-header">
+      <span id="panel-title"></span>
+      <button id="close-btn" title="Close">✕</button>
+    </div>
+    <div id="panel-body"></div>
+  </aside>
+
+  <div id="zoom-controls">
+    <button class="zoom-btn" id="zoom-in"  title="Zoom in">+</button>
+    <button class="zoom-btn" id="zoom-out" title="Zoom out">−</button>
+    <button class="zoom-btn" id="zoom-fit" title="Fit">fit</button>
+  </div>
+
+  <div id="loading">
+    <div class="spinner"></div>
+    <span id="loading-msg">Loading graph…</span>
+  </div>
+</div>
+
+<script>
+// ── Constants ────────────────────────────────────────────────────────────────
+
+const TYPE_COLORS = {
+  person:  '#4A90E2',
+  place:   '#5DBB63',
+  faction: '#F5A623',
+  item:    '#9B59B6',
+  deity:   '#E74C3C',
+  monster: '#1ABC9C',
+};
+
+const DEFAULT_COLOR = '#888888';
+
+// ── State ────────────────────────────────────────────────────────────────────
+
+let cy = null;
+let nodeIndex  = {};   // entity id -> node data
+let degreeMap  = {};   // entity id -> edge count
+let minDegree  = 5;    // current degree filter
+let hiddenTypes = new Set();  // entity types toggled off
+
+// ── Filters ──────────────────────────────────────────────────────────────────
+
+function buildTypeFilters() {
+  const container = document.getElementById('type-filters');
+  for (const [type, color] of Object.entries(TYPE_COLORS)) {
+    const btn = document.createElement('button');
+    btn.className = 'filter-btn active';
+    btn.dataset.type = type;
+    btn.innerHTML = `<span style="display:inline-block;width:8px;height:8px;border-radius:50%;background:${color};margin-right:4px"></span>${type}`;
+    btn.addEventListener('click', () => toggleType(type, btn));
+    container.appendChild(btn);
+  }
+}
+
+function toggleType(type, btn) {
+  if (hiddenTypes.has(type)) {
+    hiddenTypes.delete(type);
+    btn.classList.add('active');
+  } else {
+    hiddenTypes.add(type);
+    btn.classList.remove('active');
+  }
+  applyFilter();
+}
+
+function buildDegreeMap(edges) {
+  degreeMap = {};
+  edges.forEach(e => {
+    degreeMap[e.data.source] = (degreeMap[e.data.source] || 0) + 1;
+    degreeMap[e.data.target] = (degreeMap[e.data.target] || 0) + 1;
+  });
+}
+
+function applyFilter() {
+  if (!cy) return;
+  cy.nodes().forEach(node => {
+    const deg  = degreeMap[node.id()] || 0;
+    const type = node.data('type');
+    if (deg < minDegree || hiddenTypes.has(type)) {
+      node.addClass('filtered');
+    } else {
+      node.removeClass('filtered');
+    }
+  });
+  // Hide edges where either endpoint is filtered out
+  cy.edges().forEach(edge => {
+    const srcFiltered = cy.getElementById(edge.data('source')).hasClass('filtered');
+    const tgtFiltered = cy.getElementById(edge.data('target')).hasClass('filtered');
+    if (srcFiltered || tgtFiltered) {
+      edge.addClass('filtered');
+    } else {
+      edge.removeClass('filtered');
+    }
+  });
+  // Update degree button active state
+  document.querySelectorAll('#degree-filters .filter-btn').forEach(btn => {
+    btn.classList.toggle('active', parseInt(btn.dataset.min) === minDegree);
+  });
+}
+
+// ── Cytoscape init ───────────────────────────────────────────────────────────
+
+function initCytoscape(elements) {
+  cy = cytoscape({
+    container: document.getElementById('cy'),
+    elements,
+    style: [
+      {
+        selector: 'node',
+        style: {
+          'label':                'data(label)',
+          'font-size':            '9px',
+          'font-family':          'Georgia, serif',
+          'color':                '#e8e0d0',
+          'text-valign':          'bottom',
+          'text-halign':          'center',
+          'text-margin-y':        '3px',
+          'text-outline-width':   '2px',
+          'text-outline-color':   '#1a1a2e',
+          'background-color':     ele => TYPE_COLORS[ele.data('type')] || DEFAULT_COLOR,
+          'width':                '18px',
+          'height':               '18px',
+          'border-width':         '1.5px',
+          'border-color':         '#1a1a2e',
+          'min-zoomed-font-size': '6px',
+        }
+      },
+      {
+        selector: 'node:selected',
+        style: {
+          'border-width': '3px',
+          'border-color': '#e2b96f',
+          'width':        '24px',
+          'height':       '24px',
+        }
+      },
+      {
+        selector: 'node.faded',
+        style: { 'opacity': '0.15' }
+      },
+      {
+        selector: 'node.highlighted',
+        style: {
+          'border-width': '3px',
+          'border-color': '#e2b96f',
+          'width':        '24px',
+          'height':       '24px',
+          'opacity':      '1',
+        }
+      },
+      {
+        selector: 'edge',
+        style: {
+          'width':                1,
+          'line-color':           '#2a4070',
+          'target-arrow-color':   '#2a4070',
+          'target-arrow-shape':   'triangle',
+          'arrow-scale':          0.7,
+          'curve-style':          'bezier',
+          'opacity':              0.7,
+        }
+      },
+      {
+        selector: 'node.filtered, edge.filtered',
+        style: { 'display': 'none' }
+      },
+      {
+        selector: 'edge.faded',
+        style: { 'opacity': '0.05' }
+      },
+      {
+        selector: 'edge:selected',
+        style: {
+          'line-color':         '#e2b96f',
+          'target-arrow-color': '#e2b96f',
+          'opacity':            1,
+          'width':              2,
+        }
+      },
+    ],
+    layout: { name: 'preset' },  // positions come in via cose below
+    wheelSensitivity: 0.3,
+    minZoom: 0.05,
+    maxZoom: 10,
+  });
+
+  // Click background → clear selection and fading
+  cy.on('tap', function(e) {
+    if (e.target === cy) {
+      cy.elements().removeClass('faded highlighted');
+      cy.elements().unselect();
+      hidePanel();
+    }
+  });
+
+  // Click a node → show detail panel
+  cy.on('tap', 'node', function(e) {
+    try {
+      showNodeDetail(e.target.data());
+    } catch(err) {
+      document.getElementById('panel-title').textContent = 'Error: ' + err.message;
+      document.getElementById('panel-body').innerHTML = '<pre style="color:red;font-size:0.75rem;white-space:pre-wrap">' + err.stack + '</pre>';
+      document.getElementById('panel').classList.remove('hidden');
+    }
+  });
+
+  // Also handle plain click in case tap doesn't fire
+  cy.on('click', 'node', function(e) {
+    try {
+      showNodeDetail(e.target.data());
+    } catch(err) {}
+  });
+
+  return cy;
+}
+
+// ── Layout ───────────────────────────────────────────────────────────────────
+
+function runLayout() {
+  document.getElementById('loading-msg').textContent = 'Computing layout…';
+  // Defer so the browser can repaint the loading message first
+  setTimeout(() => {
+    cy.layout({
+      name:            'cose',
+      animate:         false,
+      randomize:       true,
+      nodeRepulsion:   () => 8000,
+      nodeOverlap:     20,
+      idealEdgeLength: () => 80,
+      edgeElasticity:  () => 100,
+      gravity:         1.0,
+      numIter:         500,
+      coolingFactor:   0.95,
+      minTemp:         1.0,
+    }).run();
+    applyFilter();  // apply default minDegree=5 filter
+    document.getElementById('loading').classList.add('hidden');
+  }, 50);
+}
+
+// ── Panel helpers ─────────────────────────────────────────────────────────────
+
+function showPanel(title, html) {
+  document.getElementById('panel-title').textContent = title;
+  document.getElementById('panel-body').innerHTML = html;
+  document.getElementById('panel').classList.remove('hidden');
+}
+
+function hidePanel() {
+  document.getElementById('panel').classList.add('hidden');
+}
+
+// ── Node detail ───────────────────────────────────────────────────────────────
+
+function showNodeDetail(data) {
+  const color = TYPE_COLORS[data.type] || DEFAULT_COLOR;
+  const aliases = (data.aliases || []).join(', ');
+
+  // Gather edges for this node from the live graph
+  const node = cy.getElementById(data.id);
+  const connectedEdges = node.connectedEdges();
+
+  let connectionsHtml = '';
+  if (connectedEdges.length > 0) {
+    connectionsHtml = `<div class="connections-heading">Connections (${connectedEdges.length})</div>`;
+    connectedEdges.forEach(edge => {
+      const isOut = edge.data('source') === data.id;
+      const neighborId = isOut ? edge.data('target') : edge.data('source');
+      const neighborData = nodeIndex[neighborId];
+      const neighborName = neighborData ? neighborData.label : '?';
+      const verb = edge.data('relationship') || edge.data('label');
+      const arrow = isOut ? '→' : '←';
+      connectionsHtml += `
+        <div class="connection-item">
+          <span class="conn-arrow">${arrow}</span>
+          <span class="conn-verb">${verb}</span>
+          <span class="conn-name" data-id="${neighborId}">${neighborName}</span>
+        </div>`;
+    });
+  }
+
+  const html = `
+    <div class="entity-name">${data.label}</div>
+    <div class="entity-type-badge" style="background:${color}22;color:${color};border:1px solid ${color}44">
+      ${data.type}
+    </div>
+    ${data.description ? `<div class="entity-description">${data.description}</div>` : ''}
+    ${aliases ? `<div class="entity-aliases">Also known as: ${aliases}</div>` : ''}
+    <div id="summary-area"></div>
+    <button class="summarize-btn" id="summarize-btn">✦ Summarize from recaps</button>
+    ${connectionsHtml}
+  `;
+
+  showPanel(data.label, html);
+
+  // Summarize button
+  document.getElementById('summarize-btn').addEventListener('click', async function () {
+    this.disabled = true;
+    this.textContent = 'Generating…';
+    const area = document.getElementById('summary-area');
+    try {
+      const resp = await fetch(`/summary/${data.id}`);
+      if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
+      const result = await resp.json();
+      area.innerHTML = `<div class="summary-text">${result.summary}</div>`;
+      this.remove();
+    } catch (err) {
+      area.innerHTML = `<div class="summary-text" style="color:#e74c3c">Error: ${err.message}</div>`;
+      this.disabled = false;
+      this.textContent = '✦ Summarize from recaps';
+    }
+  });
+
+  // Wire up neighbor-name clicks to navigate to that node
+  document.querySelectorAll('.conn-name[data-id]').forEach(el => {
+    el.addEventListener('click', () => {
+      const targetNode = cy.getElementById(el.dataset.id);
+      if (targetNode.length) {
+        cy.elements().removeClass('faded highlighted');
+        targetNode.select();
+        cy.animate({ fit: { eles: targetNode.neighborhood().add(targetNode), padding: 80 }, duration: 400 });
+        showNodeDetail(targetNode.data());
+      }
+    });
+  });
+}
+
+// ── Search ────────────────────────────────────────────────────────────────────
+
+async function doSearch(query) {
+  if (!query.trim()) return;
+  showPanel('Searching…', '<div style="color:#888;font-size:0.85rem">Searching…</div>');
+  document.getElementById('panel').classList.remove('hidden');
+
+  let results;
+  try {
+    const resp = await fetch(`/search?q=${encodeURIComponent(query)}&k=7`);
+    if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
+    results = await resp.json();
+  } catch (err) {
+    showPanel('Search error', `<div style="color:#e74c3c;font-size:0.85rem">${err.message}</div>`);
+    return;
+  }
+
+  if (!results.length) {
+    showPanel(`"${query}"`, '<div style="color:#888;font-size:0.85rem">No results found.</div>');
+    return;
+  }
+
+  const html = results.map(r => {
+    const chapter = r.chapter_num ? `Chapter ${r.chapter_num}` : (r.recap_slug || '');
+    const date = r.session_date || '';
+    const excerpt = (r.text || '').slice(0, 380).replace(/\n/g, ' ');
+    return `
+      <div class="result-item">
+        <div class="result-meta">
+          <span class="result-chapter">${chapter}</span>
+          <span class="result-date">${date}</span>
+        </div>
+        <div class="result-excerpt">${excerpt}…</div>
+      </div>`;
+  }).join('');
+
+  showPanel(`Results: "${query}"`, html);
+}
+
+// ── Bootstrap ─────────────────────────────────────────────────────────────────
+
+async function init() {
+  buildTypeFilters();
+
+  document.getElementById('search-form').addEventListener('submit', e => {
+    e.preventDefault();
+    doSearch(document.getElementById('search-input').value);
+  });
+
+  document.getElementById('test-panel-btn').addEventListener('click', () => {
+    showPanel('Panel test', '<p style="color:#e8e0d0;font-size:0.9rem;padding:8px">✓ Panel is working! Now click any colored dot in the graph.</p>');
+  });
+
+  document.querySelectorAll('#degree-filters .filter-btn').forEach(btn => {
+    btn.addEventListener('click', () => {
+      minDegree = parseInt(btn.dataset.min);
+      applyFilter();
+    });
+  });
+
+  document.getElementById('zoom-in').addEventListener('click', () => {
+    cy.animate({ zoom: cy.zoom() * 1.4, duration: 200 });
+  });
+  document.getElementById('zoom-out').addEventListener('click', () => {
+    cy.animate({ zoom: cy.zoom() / 1.4, duration: 200 });
+  });
+  document.getElementById('zoom-fit').addEventListener('click', () => {
+    cy.animate({ fit: { padding: 30 }, duration: 300 });
+  });
+
+  document.getElementById('close-btn').addEventListener('click', () => {
+    cy.elements().removeClass('faded highlighted');
+    cy.elements().unselect();
+    hidePanel();
+  });
+
+  let graphData;
+  try {
+    const resp = await fetch('/graph');
+    if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
+    graphData = await resp.json();
+  } catch (err) {
+    document.getElementById('loading-msg').textContent = `Failed to load graph: ${err.message}`;
+    return;
+  }
+
+  const elements = graphData.elements;
+  const nodes = elements.nodes || [];
+  const edges = elements.edges || [];
+
+  nodes.forEach(n => { nodeIndex[n.data.id] = n.data; });
+  buildDegreeMap(edges);
+
+  document.getElementById('stats').textContent =
+    `${nodes.length} entities · ${edges.length} edges`;
+
+  initCytoscape([...nodes, ...edges]);
+  runLayout();
+}
+
+init();
+</script>
+</body>
+</html>
